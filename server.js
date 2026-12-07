@@ -58,6 +58,8 @@ app.get('/icon/:id', async (req, res) => {
   try { res.type('jpeg').set('Cache-Control', 'public, max-age=86400').send(await iconOf(h)); } catch (e) { console.error(e); res.sendStatus(500); }
 });
 app.get('/healthz', (req, res) => res.send('ok'));
+const VERSION = require('./package.json').version;
+app.get('/api/version', (req, res) => res.json({ version: VERSION }));
 
 function authed(req) {
   const r = rooms.get(String(req.params.room).toUpperCase());

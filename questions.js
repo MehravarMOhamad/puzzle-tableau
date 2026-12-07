@@ -6,15 +6,37 @@ const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
 // ---- fractions: add / subtract two PROPER fractions (one-digit numerator and denominator)
 const proper = () => { const d = rnd(2, 9); return [rnd(1, d - 1), d]; }; // always < 1
+// Read what the player typed: a fraction {n,d} or a decimal {x,k}. Tolerant of spaces, other slash
+// characters (⁄ ∕ ／ ÷ :), full-width / Arabic-Indic / Persian digits, ⅓-style characters, and "," or "٫" as decimal point.
+function parseAnswer(input) {
+  const s = String(input).normalize('NFKC')
+    .replace(/[\u0660-\u0669]/g, c => c.charCodeAt(0) - 0x660)
+    .replace(/[\u06F0-\u06F9]/g, c => c.charCodeAt(0) - 0x6f0)
+    .replace(/[\u2044\u2215\u29f8\u00f7:\\]/g, '/')
+    .replace(/[\u066B,]/g, '.')
+    .replace(/\s+/g, '');
+  let m = s.match(/^(\d+)\/(\d+)$/);
+  if (m) return +m[2] > 0 ? { n: +m[1], d: +m[2] } : null;
+  m = s.match(/^(\d*)\.(\d+)$/);
+  return m ? { x: parseFloat(`${m[1] || 0}.${m[2]}`), k: m[2].length } : null;
+}
 function fractionQuestion(num, den, text) {
-  const g = gcd(num, den);
+  const g = gcd(num, den), rn = num / g, rd = den / g, v = rn / rd;
+  const same = p => p.d !== undefined && p.n * den === num * p.d; // equal value as a fraction
   return {
-    text, answer: `${num / g}/${den / g}`,
-    hint: 'Answer as a fraction like 5/6. Any equal fraction is accepted (10/12 = 5/6).',
+    text, answer: `${rn}/${rd}`,
+    hint: 'Answer as a fraction in simplest form, like 5/6. Decimals such as 0.5 also work.',
+    parse: parseAnswer,
+    // Correct = the simplest form exactly, or a decimal that equals it (exact, or rounded to 2+ places).
     match(input) {
-      const m = String(input).trim().match(/^(\d+)\s*\/\s*(\d+)$/);
-      return !!m && +m[2] > 0 && +m[1] * den === num * +m[2];
+      const p = parseAnswer(input);
+      if (!p) return false;
+      if (p.d !== undefined) return p.n === rn && p.d === rd;
+      const diff = Math.abs(p.x - v);
+      return diff < 1e-9 || (p.k >= 2 && diff < 0.5 * Math.pow(10, -p.k));
     },
+    // Right value but not in lowest terms (e.g. 2/6): the server asks again without counting a wrong try.
+    near(input) { const p = parseAnswer(input); return same(p || {}) && !(p.n === rn && p.d === rd); },
   };
 }
 function fractions() {
@@ -47,7 +69,10 @@ const CATEGORIES = {
 function generate(category = 'fractions') {
   return (CATEGORIES[category] || CATEGORIES.fractions).generate();
 }
+// false when the text is not even a fraction (the server then asks again without counting a wrong try)
+function valid(q, input) { return q.parse ? !!q.parse(input) : true; }
+function near(q, input) { return !!(q.near && q.near(input)); }
 function check(q, input) {
   return q.match ? q.match(input) : String(q.answer).trim().toLowerCase() === String(input).trim().toLowerCase();
 }
-module.exports = { generate, check, CATEGORIES };
+module.exports = { generate, check, valid, near, CATEGORIES };

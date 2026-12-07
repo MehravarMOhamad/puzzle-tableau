@@ -106,6 +106,7 @@ dialog h2{font-size:2rem;margin-bottom:6px}dialog .acts{display:flex;gap:8px;jus
  <label id="avlbl">Avatar</label><div class="avatars" id="avatars" aria-labelledby="avlbl"></div>
  <p id="lerr" role="alert"></p>
  <button class="btn" id="join" type="button">Join / Start game</button>
+ <p id="ver" style="margin:10px 0 0;font-size:.75rem;color:#556"></p>
 </div></div>
 
 <div id="game" hidden>
@@ -146,11 +147,12 @@ dialog h2{font-size:2rem;margin-bottom:6px}dialog .acts{display:flex;gap:8px;jus
 <dialog id="end"><h2 id="etitle"></h2><p id="etext"></p><img id="fullimg" alt="The hidden hero"><div class="acts"><button class="btn alt" id="eclose" type="button">Look at the board</button><button class="btn" id="eagain" type="button">Play again</button></div></dialog>
 <div id="toast" hidden></div>
 
+<script>window.addEventListener('error',function(e){var el=document.getElementById('lerr');if(el){el.style.color='#b00020';el.textContent='Page error: '+e.message;}});</script>
 <script>
 const $ = id => document.getElementById(id);
 const CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', AVS = ['🦸','🦹','🦊','🐺','🦅','🐉','🤖','🧙'];
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-let endShownFor = null, ws, S = null, heroes = [], creds = null, pend = null, avatar = store.get('pt-av') || AVS[0], tick, toastT, pickHero = null;
+let endShownFor = null, joinT, ws, S = null, heroes = [], creds = null, pend = null, avatar = store.get('pt-av') || AVS[0], tick, toastT, pickHero = null;
 
 // ---------- lobby ----------
 const qs = new URLSearchParams(location.search);
@@ -171,12 +173,18 @@ $('join').onclick = () => {
   const slot = slotVal(), key = `pt-tok-${room}-${slot}`;
   let token = store.get(key); if (!token) { token = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); store.set(key, token); }
   creds = { room, slot, name, avatar, token }; lerr('Joining…', false); connect();
+  clearTimeout(joinT); joinT = setTimeout(() => { if (!S) lerr('Still not connected to the game server. Check that the Railway deployment is Active and its domain points to the right port, then reload this page.'); }, 6000);
 };
+const CLIENT_VERSION = '1.6.0';
+fetch('/api/version').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
+  $('ver').textContent = `Page v${CLIENT_VERSION} · server v${v.version}`;
+  if (v.version !== CLIENT_VERSION) lerr(`Version mismatch: this page is v${CLIENT_VERSION} but the server is v${v.version}. Re-upload ALL project files to GitHub.`);
+}).catch(() => { $('ver').textContent = `Page v${CLIENT_VERSION} · server version unknown (server.js looks outdated)`; });
 function connect() {
   clearTimeout(pend);
   const w = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   w.onopen = () => { w.send(JSON.stringify({ t: 'join', ...creds })); };
-  w.onclose = () => { if (w !== ws) return; if (S) toast('Connection lost. Reconnecting…'); pend = setTimeout(connect, 1500); };
+  w.onclose = () => { if (w !== ws) return; if (S) toast('Connection lost. Reconnecting…'); else if (creds) lerr('Cannot reach the game server. Retrying…'); pend = setTimeout(connect, 1500); };
   w.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.t === 'notice') return toast(m.msg);

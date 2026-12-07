@@ -1,6 +1,6 @@
 {
   "name": "hero-puzzle-tableau",
-  "version": "1.0.0",
+  "version": "1.6.0",
   "description": "Two-player multiplayer puzzle tableau: solve math to reveal tiles, guess the hero.",
   "main": "server.js",
   "scripts": {
